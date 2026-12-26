@@ -39,8 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function menuContent(payload, current) {
     const allowed = {};
-    for (const key of ['name_ar', 'name_en', 'description_ar', 'description_en', 'image_url']) {
-      if (payload[key] !== (current[key] ?? '')) allowed[key] = payload[key];
+    for (const key of ['name_ar', 'name_en', 'description_ar', 'description_en', 'image_url', 'price', 'calories', 'category_id']) {
+      if (payload[key] !== (current[key] ?? (key === 'calories' ? null : ''))) allowed[key] = payload[key];
     }
     return allowed;
   }
@@ -600,7 +600,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </button>
             ` : `
             <div style="font-size: 0.85rem; color: var(--color-charcoal-light); display: flex; align-items: center; gap: 0.5rem; background: var(--color-cream); padding: 0.4rem 0.85rem; border-radius: 8px; border: 1px solid var(--color-cream-dark);">
-              <span>🛡️ ${isAr ? 'صلاحية: تعديل الأسماء والأوصاف والصور والتوفر فقط' : 'Edit names, descriptions, photos and availability only'}</span>
+              <span>🛡️ ${isAr ? 'تعديل الأسماء والأوصاف والصور والتوفر والأسعار والسعرات والتصنيف' : 'Edit names, descriptions, photos, availability, prices, calories and item categories'}</span>
             </div>
             `}
           </div>
@@ -1108,18 +1108,17 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="form-group">
           <label>${isAr ? 'التصنيف (Category) *' : 'Category *'}</label>
-          <select id="item-category-id" class="form-control" ${isEditor ? 'disabled style="background:var(--color-cream); cursor:not-allowed;"' : ''} required>
+          <select id="item-category-id" class="form-control" required>
             ${state.categories.map(c => `<option value="${c.id}" ${item && item.category_id === c.id ? 'selected' : ''}>${isAr ? c.name_ar : c.name_en}</option>`).join('')}
           </select>
         </div>
         <div class="form-group">
           <label>${isAr ? 'السعر (بالريال) *' : 'Price (in SAR) *'}</label>
-          <input type="number" step="0.5" id="item-price" class="form-control" required value="${item ? item.price : '15'}" ${isEditor ? 'disabled readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
-          ${isEditor ? `<small style="display:block; color:var(--color-charcoal-light); margin-top:4px;">🔒 ${isAr ? 'تعديل السعر مخصص للإدارة العامة فقط' : 'Price modification locked to Administration'}</small>` : ''}
+          <input type="number" min="0" step="0.01" id="item-price" class="form-control" required value="${item ? item.price : '15'}">
         </div>
         <div class="form-group">
           <label>${isAr ? 'السعرات الحرارية' : 'Calories (kcal)'}</label>
-          <input type="number" id="item-calories" class="form-control" value="${item && item.calories ? item.calories : ''}" ${isEditor ? 'disabled readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
+          <input type="number" min="0" step="1" id="item-calories" class="form-control" value="${item?.calories ?? ''}">
         </div>
 
         <!-- PRODUCT IMAGE MANAGEMENT CONTROL -->
@@ -1288,12 +1287,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('save-item-btn').addEventListener('click', async () => {
       const btnSave = document.getElementById('save-item-btn');
+      if (!document.getElementById('menu-item-form').reportValidity()) return;
       const payload = {
         name_ar: document.getElementById('item-name-ar').value.trim(),
         name_en: document.getElementById('item-name-en').value.trim(),
-        category_id: isEditor && item ? item.category_id : parseInt(document.getElementById('item-category-id').value),
-        price: isEditor && item ? item.price : parseFloat(document.getElementById('item-price').value),
-        calories: isEditor && item ? item.calories : document.getElementById('item-calories').value,
+        category_id: parseInt(document.getElementById('item-category-id').value),
+        price: parseFloat(document.getElementById('item-price').value),
+        calories: document.getElementById('item-calories').value === '' ? null : Number(document.getElementById('item-calories').value),
         image_url: document.getElementById('item-image-url').value,
         description_ar: document.getElementById('item-desc-ar').value,
         description_en: document.getElementById('item-desc-en').value
@@ -1356,7 +1356,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </button>
             ` : `
             <div style="font-size: 0.85rem; color: var(--color-charcoal-light); display: flex; align-items: center; gap: 0.5rem; background: var(--color-cream); padding: 0.4rem 0.85rem; border-radius: 8px; border: 1px solid var(--color-cream-dark);">
-              <span>🛡️ ${isAr ? 'صلاحية: تعديل أسماء الوجبات، الأوصاف، وصور الأطباق' : 'Scope: Edit dish names, descriptions & photos'}</span>
+              <span>🛡️ ${isAr ? 'تعديل الأسماء والأوصاف والصور والتوفر والأسعار والسعرات والتصنيف' : 'Edit names, descriptions, photos, availability, prices, calories and item categories'}</span>
             </div>
             `}
           </div>
@@ -1746,18 +1746,17 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="form-group">
           <label>${isAr ? 'التصنيف (Category) *' : 'Category *'}</label>
-          <select id="rest-item-category-id" class="form-control" ${isEditor ? 'disabled style="background:var(--color-cream); cursor:not-allowed;"' : ''} required>
+          <select id="rest-item-category-id" class="form-control" required>
             ${state.restaurantCategories.map(c => `<option value="${c.id}" ${item && item.category_id === c.id ? 'selected' : ''}>${isAr ? c.name_ar : c.name_en}</option>`).join('')}
           </select>
         </div>
         <div class="form-group">
           <label>${isAr ? 'السعر (بالريال) *' : 'Price (in SAR) *'}</label>
-          <input type="number" step="0.5" id="rest-item-price" class="form-control" required value="${item ? item.price : '20'}" ${isEditor ? 'disabled readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
-          ${isEditor ? `<small style="display:block; color:var(--color-charcoal-light); margin-top:4px;">🔒 ${isAr ? 'تعديل السعر مخصص للإدارة العامة فقط' : 'Price modification locked to Administration'}</small>` : ''}
+          <input type="number" min="0" step="0.01" id="rest-item-price" class="form-control" required value="${item ? item.price : '20'}">
         </div>
         <div class="form-group">
           <label>${isAr ? 'السعرات الحرارية' : 'Calories (kcal)'}</label>
-          <input type="number" id="rest-item-calories" class="form-control" value="${item && item.calories ? item.calories : ''}" ${isEditor ? 'disabled readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
+          <input type="number" min="0" step="1" id="rest-item-calories" class="form-control" value="${item?.calories ?? ''}">
         </div>
 
         <!-- PRODUCT IMAGE MANAGEMENT CONTROL -->
@@ -1868,12 +1867,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // Handle Save Item
     document.getElementById('save-rest-item-btn').addEventListener('click', async () => {
       const btnSave = document.getElementById('save-rest-item-btn');
+      if (!document.getElementById('rest-item-form').reportValidity()) return;
       const name_ar = document.getElementById('rest-item-name-ar').value.trim();
       const name_en = document.getElementById('rest-item-name-en').value.trim();
-      const category_id = isEditor && item ? item.category_id : parseInt(document.getElementById('rest-item-category-id').value);
-      const price = isEditor && item ? item.price : parseFloat(document.getElementById('rest-item-price').value);
+      const category_id = parseInt(document.getElementById('rest-item-category-id').value);
+      const price = parseFloat(document.getElementById('rest-item-price').value);
       const caloriesVal = document.getElementById('rest-item-calories').value.trim();
-      const calories = isEditor && item ? item.calories : (caloriesVal ? parseInt(caloriesVal) : null);
+      const calories = caloriesVal ? Number(caloriesVal) : null;
       const description_ar = document.getElementById('rest-item-desc-ar').value.trim();
       const description_en = document.getElementById('rest-item-desc-en').value.trim();
       const image_url = document.getElementById('rest-item-image-url').value.trim();

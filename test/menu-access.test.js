@@ -48,20 +48,29 @@ test('F&B access on both menus', async t => {
     const row = await get('SELECT * FROM ' + table + ' LIMIT 1');
     const url = section + '/items/' + row.id;
     const read = () => get('SELECT * FROM ' + table + ' WHERE id=?', [row.id]);
-    for (const field of ['calories','price','discount_price','category_id','display_order','sizes','is_featured','seo_title','ingredients_ar','allergens','deleted_at']) {
+    for (const field of ['discount_price','display_order','sizes','is_featured','seo_title','ingredients_ar','allergens','deleted_at']) {
       await request(url,'PUT',{name_en:'blocked',[field]:1},403);
     }
     await request(url,'DELETE',{},403);
     await request(section+'/categories','POST',{},403);
+    await request(section+'/categories/'+row.category_id,'PUT',{},403);
+    await request(section+'/categories/'+row.category_id,'DELETE',{},403);
+    for (const invalid of [{calories:-1},{calories:1.5},{price:-1},{price:1.234},{category_id:-1}]) {
+      await request(url,'PUT',{name_en:'blocked',...invalid},400);
+    }
     await request(section+'/items','POST',{},403);
     await request(url+'/availability','PATCH',{status:'invalid'},400);
     await request(url+'/availability','PATCH',{status:'available',calories:0},403);
     assert.deepEqual(await read(),row);
     const update = {name_en:'Example',name_ar:'مثال',description_en:'Content',description_ar:'وصف',image_url:''};
+    const other = await get('SELECT id FROM ' + section + '_categories WHERE id != ? LIMIT 1',[row.category_id]);
+    Object.assign(update,{price:18.75,calories:0,category_id:other.id});
     await request(url,'PUT',update,200);
     await request(url+'/availability','PATCH',{status:'unavailable'},200);
     const after = await read();
     assert.deepEqual(after,{...row,...update,updated_at:after.updated_at,availability_status:'unavailable'});
+    await request(url,'PUT',{calories:null},200);
+    assert.equal((await read()).calories,null);
   }
   assert.ok(await get("SELECT id FROM audit_logs WHERE action='TOGGLE_RESTAURANT_AVAILABILITY'"));
 });

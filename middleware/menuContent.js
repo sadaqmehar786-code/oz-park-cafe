@@ -1,9 +1,10 @@
-const { run } = require('../db');
+const { get, run } = require('../db');
 const { logAudit } = require('./auth');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const fields = new Set(['name_en', 'name_ar', 'description_en', 'description_ar', 'image_url', 'availability_status']);
+const fields = new Set(['name_en', 'name_ar', 'description_en', 'description_ar',
+  'image_url', 'availability_status', 'price', 'calories', 'category_id']);
 const statuses = ['available', 'unavailable'];
 const fail = (res, status, error) => res.status(status).json({ success: false, error });
 
@@ -26,6 +27,25 @@ function editContent(table) {
     if (keys.some(k => !fields.has(k))) return fail(res, 403, 'Restricted field');
     for (const key of keys) {
       const value = body[key];
+      if (key === 'price') {
+        if (!Number.isFinite(value) || value < 0 || Number(value.toFixed(2)) !== value) {
+          return fail(res, 400, 'Enter a non-negative price in SAR with up to two decimals');
+        }
+        continue;
+      }
+      if (key === 'calories') {
+        if (value !== null && (!Number.isSafeInteger(value) || value < 0)) {
+          return fail(res, 400, 'Calories must be blank or a non-negative whole number');
+        }
+        continue;
+      }
+      if (key === 'category_id') {
+        const categories = table === 'menu_items' ? 'menu_categories' : 'restaurant_categories';
+        if (!Number.isSafeInteger(value) || !await get('SELECT id FROM ' + categories + ' WHERE id = ?', [value])) {
+          return fail(res, 400, 'Choose an existing category from this menu');
+        }
+        continue;
+      }
       if (typeof value !== 'string') return fail(res, 400, 'Expected text');
       if (key === 'image_url') {
         if (!validPhoto(value, req.user.id)) return fail(res, 400, 'Use a menu photo upload');
@@ -42,7 +62,8 @@ function editContent(table) {
       [...keys.map(k => body[k]), req.params.id]);
     if (!result.changes) return fail(res, 404, 'Item not found');
     await logAudit(req, table === 'menu_items' ? 'UPDATE_MENU_ITEM' : 'UPDATE_RESTAURANT_ITEM',
-      { id: req.params.id, fields: keys, status: body.availability_status });
+      { id: req.params.id, fields: keys, status: body.availability_status,
+        price: body.price, calories: body.calories, category_id: body.category_id });
     res.json({ success: true });
   };
 }
