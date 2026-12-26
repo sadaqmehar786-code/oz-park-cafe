@@ -26,7 +26,7 @@ test('F&B access on both menus', async t => {
   await run("UPDATE users SET role_id=?", [editor.id]);
   const app = express();
   app.use(express.json());
-  for (const section of ['auth', 'menu', 'restaurant', 'settings', 'users']) {
+  for (const section of ['auth', 'menu', 'restaurant', 'settings', 'users', 'media']) {
     app.use('/api/v1/' + section, load('routes/' + section + '.js'));
   }
   const server = app.listen(0,'127.0.0.1');
@@ -43,6 +43,8 @@ test('F&B access on both menus', async t => {
   await request('auth/login','POST',{email:'admin@ozparkcafe.com', password},200);
   await request('users', 'GET', undefined, 403);
   await request('settings/general', 'PUT', {}, 403);
+  await request('media/1', 'DELETE', {}, 403);
+  await request('menu/items/1/image', 'DELETE', {}, 403);
   for (const section of ['menu','restaurant']) {
     const table = section + '_items';
     const row = await get('SELECT * FROM ' + table + ' LIMIT 1');
@@ -52,17 +54,33 @@ test('F&B access on both menus', async t => {
       await request(url,'PUT',{name_en:'blocked',[field]:1},403);
     }
     await request(url,'DELETE',{},403);
-    await request(section+'/categories','POST',{},403);
+    const category = {name_en:'Seasonal', name_ar:'موسمي', icon:section === 'menu' ? '☕' : '🍽️', display_order:7};
+    await request(section+'/categories','POST',{...category,status:'inactive'},403);
+    await request(section+'/categories','POST',{...category,icon:'<script>'},400);
+    const created = await request(section+'/categories','POST',category,200);
+    await request(section+'/categories','POST',category,400);
+    const item = {category_id:created.id, name_en:'New item', name_ar:'صنف جديد', price:12.75, calories:0, image_url:''};
+    await request(section+'/items','POST',{...item,deleted_at:'today'},403);
+    await request(section+'/items','POST',{...item,price:-1},400);
+    const added = await request(section+'/items','POST',item,200);
+    await request(section+'/items/'+added.id,'DELETE',{},403);
+    await request(section+'/categories/'+created.id,'DELETE',{},403);
+    const saved = await get('SELECT * FROM '+table+' WHERE id=?',[added.id]);
+    assert.equal(saved.category_id,created.id);
+    assert.equal(saved.calories,0);
+    assert.equal(saved.price,item.price);
+    assert.equal(saved.deleted_at,null);
     await request(section+'/categories/'+row.category_id,'PUT',{},403);
     await request(section+'/categories/'+row.category_id,'DELETE',{},403);
     for (const invalid of [{calories:-1},{calories:1.5},{price:-1},{price:1.234},{category_id:-1}]) {
       await request(url,'PUT',{name_en:'blocked',...invalid},400);
     }
-    await request(section+'/items','POST',{},403);
+    await request(section+'/items','POST',{},400);
+    await request(url,'PUT',{image_url:''},403);
     await request(url+'/availability','PATCH',{status:'invalid'},400);
     await request(url+'/availability','PATCH',{status:'available',calories:0},403);
     assert.deepEqual(await read(),row);
-    const update = {name_en:'Example',name_ar:'مثال',description_en:'Content',description_ar:'وصف',image_url:''};
+    const update = {name_en:'Example',name_ar:'مثال',description_en:'Content',description_ar:'وصف'};
     const other = await get('SELECT id FROM ' + section + '_categories WHERE id != ? LIMIT 1',[row.category_id]);
     Object.assign(update,{price:18.75,calories:0,category_id:other.id});
     await request(url,'PUT',update,200);

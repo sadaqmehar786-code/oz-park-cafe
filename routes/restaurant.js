@@ -1,4 +1,4 @@
-const { editContent, setAvailability } = require('../middleware/menuContent');
+const { editContent, setAvailability, validateNewCategory } = require('../middleware/menuContent');
 const express = require('express');
 const router = express.Router();
 const path = require('path');
@@ -23,10 +23,7 @@ router.get('/categories', async (req, res) => {
 });
 
 // POST /api/v1/restaurant/categories
-router.post('/categories', authenticate, requirePermission('manage_menu'), async (req, res) => {
-  if (req.user.role === 'menu_editor') {
-    return res.status(403).json({ success: false, error: 'Forbidden: Category management is restricted to Administrators' });
-  }
+router.post('/categories', authenticate, requirePermission('manage_menu'), validateNewCategory, async (req, res) => {
   try {
     const { name_en, name_ar, icon, display_order, status } = req.body;
     if (!name_en || !name_ar) {
@@ -191,17 +188,14 @@ router.get('/items/:id', async (req, res) => {
 });
 
 // POST /api/v1/restaurant/items
-router.post('/items', authenticate, requirePermission('manage_menu'), async (req, res) => {
-  if (req.user.role === 'menu_editor') {
-    return res.status(403).json({ success: false, error: 'Forbidden: Creating new items is restricted to Administrators. You can edit existing items.' });
-  }
+router.post('/items', authenticate, requirePermission('manage_menu'), editContent('restaurant_items'), async (req, res) => {
   try {
     const {
       category_id, name_en, name_ar, description_en, description_ar,
       price, discount_price, image_url, calories, availability_status, display_order
     } = req.body;
 
-    if (!name_en || !name_ar || !price || !category_id) {
+    if (!name_en || !name_ar || (!price && price !== 0) || !category_id) {
       return res.status(400).json({ success: false, error: 'Name (EN & AR), Category, and Price are required' });
     }
 
@@ -226,7 +220,7 @@ router.post('/items', authenticate, requirePermission('manage_menu'), async (req
     `, [
       category_id, name_en.trim(), name_ar.trim(), slug, description_en || '', description_ar || '',
       parseFloat(price), discount_price ? parseFloat(discount_price) : null,
-      finalImageUrl, calories ? parseInt(calories) : null,
+      finalImageUrl, calories === 0 ? 0 : (calories ? parseInt(calories) : null),
       availability_status || 'available', display_order || 0
     ]);
 

@@ -589,20 +589,14 @@ document.addEventListener('DOMContentLoaded', () => {
             <p>${isAr ? 'إدارة الأصناف، تصفية بالتصنيفات، وتعديل وتصنيف المنتجات' : 'Filter items and edit menu details'}</p>
           </div>
           <div class="header-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            ${!isEditor ? `
             <button class="btn btn-navy" id="manage-categories-btn">
               <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
-              <span>${isAr ? 'إدارة التصنيفات' : 'Manage Categories'}</span>
+              <span>${isEditor ? (isAr ? '+ إضافة تصنيف جديد' : '+ Add New Category') : (isAr ? 'إدارة التصنيفات' : 'Manage Categories')}</span>
             </button>
             <button class="btn btn-gold" id="add-menu-item-btn">
               <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4"/></svg>
               <span>${isAr ? '+ إضافة صنف جديد' : '+ Add New Item'}</span>
             </button>
-            ` : `
-            <div style="font-size: 0.85rem; color: var(--color-charcoal-light); display: flex; align-items: center; gap: 0.5rem; background: var(--color-cream); padding: 0.4rem 0.85rem; border-radius: 8px; border: 1px solid var(--color-cream-dark);">
-              <span>🛡️ ${isAr ? 'تعديل الأسماء والأوصاف والصور والتوفر والأسعار والسعرات والتصنيف' : 'Edit names, descriptions, photos, availability, prices, calories and item categories'}</span>
-            </div>
-            `}
           </div>
         </div>
 
@@ -735,7 +729,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const addMenuBtn = document.getElementById('add-menu-item-btn');
       if (addMenuBtn) addMenuBtn.addEventListener('click', () => openMenuItemModal());
       const manageMenuCatBtn = document.getElementById('manage-categories-btn');
-      if (manageMenuCatBtn) manageMenuCatBtn.addEventListener('click', () => openManageCategoriesModal());
+      if (manageMenuCatBtn) manageMenuCatBtn.addEventListener('click', () => isEditor ? openCategoryModal() : openManageCategoriesModal());
 
       // Direct Category Edit/Delete from row buttons
       container.querySelectorAll('.direct-edit-cat-btn').forEach(btn => {
@@ -879,7 +873,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function openCategoryModal(category = null) {
     const isAr = state.lang === 'ar';
+    const isEditor = state.user.role === 'menu_editor';
     const bodyHtml = `
+      ${isEditor ? '' : `
       <div style="margin-bottom: 1.25rem; background: var(--color-cream); padding: 1rem; border-radius: 8px; border: 1px solid var(--color-cream-dark);">
         <label style="font-weight: 700; color: var(--color-navy); margin-bottom: 0.5rem; display: block;">
           ${isAr ? 'التصنيفات الحالية في المقهى (اضغط تعديل لتغيير الاسم أو حذف للحذف)' : 'Existing Café Categories (Click Edit to Rename or Delete)'}
@@ -911,6 +907,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </table>
         </div>
       </div>
+      `}
 
       <form id="category-modal-form">
         <h5 style="color: var(--color-navy); margin-bottom: 0.75rem;" id="cat-form-title">
@@ -941,7 +938,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button class="btn btn-gold" id="save-cat-btn">${category ? (isAr ? 'حفظ التعديلات' : 'Save Changes') : (isAr ? 'حفظ التصنيف' : 'Save Category')}</button>
     `;
 
-    openModal(isAr ? 'إدارة وتعديل تصنيفات المأكولات والمشروبات' : 'Category Management & Editing', bodyHtml, footerHtml);
+    openModal(isEditor ? (isAr ? '+ إضافة تصنيف جديد' : '+ Add New Category') : isAr ? 'إدارة وتعديل تصنيفات المأكولات والمشروبات' : 'Category Management & Editing', bodyHtml, footerHtml);
 
     // Bind Edit/Rename buttons inside modal
     document.querySelectorAll('.modal-edit-cat-btn').forEach(btn => {
@@ -1146,10 +1143,12 @@ document.addEventListener('DOMContentLoaded', () => {
                   <span>${isAr ? 'رفع / تغيير الصورة' : 'Upload / Change Image'}</span>
                 </button>
                 
+                ${isEditor ? '' : `
                 <button type="button" class="btn btn-danger btn-sm" id="btn-remove-item-image" style="${currentImg ? 'display: inline-flex;' : 'display: none;'}">
                   <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                   <span>${isAr ? 'إزالة الصورة' : 'Remove Image'}</span>
                 </button>
+                `}
               </div>
             </div>
           </div>
@@ -1257,7 +1256,7 @@ document.addEventListener('DOMContentLoaded', () => {
           }
 
           if (previewBox) previewBox.style.setProperty('display', 'block', 'important');
-          document.getElementById('btn-remove-item-image').style.display = 'inline-flex';
+          if (!isEditor) document.getElementById('btn-remove-item-image').style.display = 'inline-flex';
           statusText.textContent = isAr ? 'تم رفع وتغيير الصورة بنجاح!' : 'New image uploaded successfully!';
           showToast(isAr ? 'تم رفع الصورة بنجاح' : 'Image uploaded successfully');
         }
@@ -1270,7 +1269,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Handle Image Removal
-    document.getElementById('btn-remove-item-image').addEventListener('click', async () => {
+    document.getElementById('btn-remove-item-image')?.addEventListener('click', async () => {
       document.getElementById('item-image-url').value = '';
       const previewBox = document.getElementById('item-img-preview-box');
       if (previewBox) previewBox.style.setProperty('display', 'none', 'important');
@@ -1345,20 +1344,14 @@ document.addEventListener('DOMContentLoaded', () => {
             <p>${isAr ? 'إدارة أصناف وجبات ومقبلات المطعم، تعديل الأسعار والسعرات، وتصنيف ورفع الصور' : 'Manage restaurant items, categories, prices, calories, and food photos'}</p>
           </div>
           <div class="header-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            ${!isEditor ? `
             <button class="btn btn-navy" id="manage-rest-categories-btn">
               <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
-              <span>${isAr ? 'إدارة تصنيفات المطعم' : 'Manage Categories'}</span>
+              <span>${isEditor ? (isAr ? '+ إضافة تصنيف جديد' : '+ Add New Category') : (isAr ? 'إدارة التصنيفات' : 'Manage Categories')}</span>
             </button>
             <button class="btn btn-gold" id="add-rest-item-btn">
               <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4"/></svg>
               <span>${isAr ? '+ إضافة صنف جديد' : '+ Add New Item'}</span>
             </button>
-            ` : `
-            <div style="font-size: 0.85rem; color: var(--color-charcoal-light); display: flex; align-items: center; gap: 0.5rem; background: var(--color-cream); padding: 0.4rem 0.85rem; border-radius: 8px; border: 1px solid var(--color-cream-dark);">
-              <span>🛡️ ${isAr ? 'تعديل الأسماء والأوصاف والصور والتوفر والأسعار والسعرات والتصنيف' : 'Edit names, descriptions, photos, availability, prices, calories and item categories'}</span>
-            </div>
-            `}
           </div>
         </div>
 
@@ -1488,7 +1481,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const addRestBtn = document.getElementById('add-rest-item-btn');
       if (addRestBtn) addRestBtn.addEventListener('click', () => openRestaurantItemModal());
       const manageRestCatBtn = document.getElementById('manage-rest-categories-btn');
-      if (manageRestCatBtn) manageRestCatBtn.addEventListener('click', () => openManageRestaurantCategoriesModal());
+      if (manageRestCatBtn) manageRestCatBtn.addEventListener('click', () => isEditor ? openRestaurantCategoryModal() : openManageRestaurantCategoriesModal());
 
       // Direct Category Edit/Delete from row buttons
       container.querySelectorAll('.direct-edit-rest-cat-btn').forEach(btn => {
@@ -1562,7 +1555,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function openRestaurantCategoryModal(category = null) {
     const isAr = state.lang === 'ar';
+    const isEditor = state.user.role === 'menu_editor';
     const bodyHtml = `
+      ${isEditor ? '' : `
       <div style="margin-bottom: 1.25rem; background: var(--color-cream); padding: 1rem; border-radius: 8px; border: 1px solid var(--color-cream-dark);">
         <label style="font-weight: 700; color: var(--color-navy); margin-bottom: 0.5rem; display: block;">
           ${isAr ? 'تصنيفات المطعم الحالية (اضغط تعديل لتغيير الاسم أو حذف للحذف)' : 'Existing Restaurant Categories'}
@@ -1594,6 +1589,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </table>
         </div>
       </div>
+      `}
 
       <form id="rest-category-modal-form">
         <h5 style="color: var(--color-navy); margin-bottom: 0.75rem;" id="rest-cat-form-title">
@@ -1624,7 +1620,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button class="btn btn-gold" id="save-rest-cat-btn">${category ? (isAr ? 'حفظ التعديلات' : 'Save Changes') : (isAr ? 'حفظ التصنيف' : 'Save Category')}</button>
     `;
 
-    openModal(isAr ? 'إدارة وتعديل تصنيفات المطعم' : 'Restaurant Category Management', bodyHtml, footerHtml);
+    openModal(isEditor ? (isAr ? '+ إضافة تصنيف جديد' : '+ Add New Category') : isAr ? 'إدارة وتعديل تصنيفات المطعم' : 'Restaurant Category Management', bodyHtml, footerHtml);
 
     // Bind Edit/Rename buttons inside modal
     document.querySelectorAll('.modal-edit-rest-cat-btn').forEach(btn => {
@@ -1784,10 +1780,12 @@ document.addEventListener('DOMContentLoaded', () => {
                   <span>${isAr ? 'رفع / تغيير الصورة' : 'Upload / Change Photo'}</span>
                 </button>
                 
+                ${isEditor ? '' : `
                 <button type="button" class="btn btn-danger btn-sm" id="btn-remove-rest-item-image" style="${currentImg ? 'display: inline-flex;' : 'display: none;'}">
                   <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                   <span>${isAr ? 'إزالة الصورة' : 'Remove Photo'}</span>
                 </button>
+                `}
               </div>
             </div>
           </div>
@@ -1843,7 +1841,7 @@ document.addEventListener('DOMContentLoaded', () => {
             previewImg.src = uploadedPath;
           }
           if (previewBox) previewBox.style.setProperty('display', 'block', 'important');
-          document.getElementById('btn-remove-rest-item-image').style.display = 'inline-flex';
+          if (!isEditor) document.getElementById('btn-remove-rest-item-image').style.display = 'inline-flex';
           statusText.textContent = isAr ? 'تم رفع وتحديث صورة الوجبة بنجاح!' : 'Photo uploaded successfully!';
           showToast(isAr ? 'تم رفع الصورة بنجاح' : 'Image uploaded successfully');
         }
@@ -1856,7 +1854,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Handle Image Removal
-    document.getElementById('btn-remove-rest-item-image').addEventListener('click', () => {
+    document.getElementById('btn-remove-rest-item-image')?.addEventListener('click', () => {
       document.getElementById('rest-item-image-url').value = '';
       const previewBox = document.getElementById('rest-item-img-preview-box');
       if (previewBox) previewBox.style.setProperty('display', 'none', 'important');

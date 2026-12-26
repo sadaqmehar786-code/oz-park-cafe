@@ -16,6 +16,28 @@ function validPhoto(value, userId) {
     fs.existsSync(path.join(__dirname, '..', 'uploads', file));
 }
 
+const categoryFields = new Set(['name_en', 'name_ar', 'icon', 'display_order']);
+
+function validateNewCategory(req, res, next) {
+  if (req.user.role !== 'menu_editor') return next();
+  const body = req.body;
+  if (!body || Array.isArray(body)) return fail(res, 400, 'Expected category fields');
+  if (Object.keys(body).some(k => !categoryFields.has(k))) return fail(res, 403, 'Restricted field');
+  for (const name of [body.name_en, body.name_ar]) {
+    if (typeof name !== 'string' || !name.trim() || name.length > 200 || /[<>"\x00]/.test(name)) {
+      return fail(res, 400, 'Enter plain category names in both languages');
+    }
+  }
+  if (body.icon !== undefined && (typeof body.icon !== 'string' || body.icon.length > 32 ||
+      !/^[\p{Extended_Pictographic}\p{Emoji_Component}\s]*$/u.test(body.icon))) {
+    return fail(res, 400, 'Use an emoji for the category icon');
+  }
+  if (body.display_order !== undefined && !Number.isSafeInteger(body.display_order)) {
+    return fail(res, 400, 'Invalid display order');
+  }
+  next();
+}
+
 // Only columns from the fixed set above can enter the editor's UPDATE.
 // Never run the general menu save, size replacement or media cleanup for this role.
 function editContent(table) {
@@ -23,6 +45,7 @@ function editContent(table) {
     if (req.user.role !== 'menu_editor') return next();
     const body = req.body;
     if (!body || Array.isArray(body)) return fail(res, 400, 'Expected item fields');
+    const creating = req.method === 'POST';
     const keys = Object.keys(body);
     if (keys.some(k => !fields.has(k))) return fail(res, 403, 'Restricted field');
     for (const key of keys) {
@@ -48,6 +71,7 @@ function editContent(table) {
       }
       if (typeof value !== 'string') return fail(res, 400, 'Expected text');
       if (key === 'image_url') {
+        if (!creating && !value) return fail(res, 403, 'Photo removal is restricted');
         if (!validPhoto(value, req.user.id)) return fail(res, 400, 'Use a menu photo upload');
       } else if (key === 'availability_status') {
         if (!statuses.includes(value)) return fail(res, 400, 'Invalid availability');
@@ -56,6 +80,8 @@ function editContent(table) {
         if (key.startsWith('name_') && (!value.trim() || value.length > 200)) return fail(res, 400, 'Invalid name');
       }
     }
+    // Creation can use the normal insert only after checking every incoming field.
+    if (creating) return next();
     if (!keys.length) return res.json({ success: true });
     const result = await run('UPDATE ' + table + ' SET ' + keys.map(k => k + ' = ?').join(', ') +
       ', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL',
@@ -83,4 +109,4 @@ function setAvailability(table) {
   };
 }
 
-module.exports = { editContent, setAvailability };
+module.exports = { editContent, setAvailability, validateNewCategory };

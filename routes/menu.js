@@ -1,4 +1,4 @@
-const { editContent, setAvailability } = require('../middleware/menuContent');
+const { editContent, setAvailability, validateNewCategory } = require('../middleware/menuContent');
 const express = require('express');
 const router = express.Router();
 const path = require('path');
@@ -58,10 +58,7 @@ router.get('/categories', async (req, res) => {
 });
 
 // POST /api/v1/menu/categories
-router.post('/categories', authenticate, requirePermission('manage_menu'), async (req, res) => {
-  if (req.user.role === 'menu_editor') {
-    return res.status(403).json({ success: false, error: 'Forbidden: Category management is restricted to Administrators' });
-  }
+router.post('/categories', authenticate, requirePermission('manage_menu'), validateNewCategory, async (req, res) => {
   try {
     const { name_en, name_ar, icon, description_en, description_ar, display_order, status } = req.body;
     if (!name_en || !name_ar) {
@@ -306,10 +303,7 @@ router.get('/items/:id', async (req, res) => {
 });
 
 // POST /api/v1/menu/items
-router.post('/items', authenticate, requirePermission('manage_menu'), async (req, res) => {
-  if (req.user.role === 'menu_editor') {
-    return res.status(403).json({ success: false, error: 'Forbidden: Creating new menu items is restricted to Administrators. You can edit existing items.' });
-  }
+router.post('/items', authenticate, requirePermission('manage_menu'), editContent('menu_items'), async (req, res) => {
   try {
     const {
       category_id, name_en, name_ar, description_en, description_ar,
@@ -318,7 +312,7 @@ router.post('/items', authenticate, requirePermission('manage_menu'), async (req
       is_seasonal, availability_status, display_order, seo_title, meta_desc, sizes
     } = req.body;
 
-    if (!name_en || !name_ar || !price || !category_id) {
+    if (!name_en || !name_ar || (!price && price !== 0) || !category_id) {
       return res.status(400).json({ success: false, error: 'Name (EN & AR), Category, and Price are required' });
     }
 
@@ -346,7 +340,7 @@ router.post('/items', authenticate, requirePermission('manage_menu'), async (req
       category_id, name_en.trim(), name_ar.trim(), slug, description_en || '', description_ar || '',
       parseFloat(price), discount_price ? parseFloat(discount_price) : null,
       finalImageUrl, ingredients_en || '', ingredients_ar || '',
-      allergens || '', calories ? parseInt(calories) : null,
+      allergens || '', calories === 0 ? 0 : (calories ? parseInt(calories) : null),
       is_hot ? 1 : 0, is_cold ? 1 : 0, is_featured ? 1 : 0, is_new ? 1 : 0, is_bestseller ? 1 : 0,
       is_seasonal ? 1 : 0, availability_status || 'available', display_order || 0,
       seo_title || `${name_ar} - أوز بارك كافيه`, meta_desc || description_ar || ''

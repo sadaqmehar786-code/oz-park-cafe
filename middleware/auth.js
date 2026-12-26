@@ -20,6 +20,8 @@ function parseCookies(req) {
 // Use matched route templates so new endpoints are denied by default.
 const editorRoutes = new Set([
   'GET /api/v1/auth/me', 'POST /api/v1/auth/logout', 'POST /api/v1/media/upload',
+  'POST /api/v1/menu/items', 'POST /api/v1/restaurant/items',
+  'POST /api/v1/menu/categories', 'POST /api/v1/restaurant/categories',
   'PUT /api/v1/menu/items/:id', 'PUT /api/v1/restaurant/items/:id',
   'PATCH /api/v1/menu/items/:id/availability', 'PATCH /api/v1/restaurant/items/:id/availability'
 ]);
