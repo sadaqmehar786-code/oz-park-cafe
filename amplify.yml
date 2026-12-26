@@ -6,6 +6,12 @@ frontend:
   artifacts:
     baseDirectory: .
     files:
-      - '**/*'
+      - '*.html'
+      - 'style.css'
+      - 'script.js'
+      - 'assets/**/*'
+      - 'admin/index.html'
+      - 'admin/style.css'
+      - 'admin/app.js'
   cache:
     paths: []

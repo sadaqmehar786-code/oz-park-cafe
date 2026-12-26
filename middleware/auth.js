@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { get, run } = require('../db');
 
-const JWT_SECRET = process.env.JWT_SECRET || '[redacted]';
+const JWT_SECRET = process.env.JWT_SECRET || require('node:crypto').randomBytes(48).toString('hex');
 
 // Parse cookies helper
 function parseCookies(req) {
@@ -16,6 +16,13 @@ function parseCookies(req) {
   }
   return list;
 }
+
+// Use matched route templates so new endpoints are denied by default.
+const editorRoutes = new Set([
+  'GET /api/v1/auth/me', 'POST /api/v1/auth/logout', 'POST /api/v1/media/upload',
+  'PUT /api/v1/menu/items/:id', 'PUT /api/v1/restaurant/items/:id',
+  'PATCH /api/v1/menu/items/:id/availability', 'PATCH /api/v1/restaurant/items/:id/availability'
+]);
 
 // Authentication middleware
 async function authenticate(req, res, next) {
@@ -54,6 +61,13 @@ async function authenticate(req, res, next) {
       permissions: JSON.parse(user.permissions || '[]')
     };
 
+    if (req.user.role === 'menu_editor') {
+      req.user.permissions = ['manage_menu'];
+      const route = req.method + ' ' + req.baseUrl.toLowerCase() + req.route.path;
+      if (!editorRoutes.has(route)) {
+        return res.status(403).json({ success: false, error: 'Menu content access only' });
+      }
+    }
     next();
   } catch (err) {
     return res.status(401).json({ success: false, error: 'Unauthorized: Invalid or expired token' });

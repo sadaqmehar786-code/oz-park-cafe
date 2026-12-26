@@ -1,3 +1,8 @@
+function ozEscape(value) {
+  return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
 
   const state = {
@@ -31,6 +36,14 @@ document.addEventListener('DOMContentLoaded', () => {
     'settings': 'manage_settings',
     'activity': 'manage_users'
   };
+
+  function menuContent(payload, current) {
+    const allowed = {};
+    for (const key of ['name_ar', 'name_en', 'description_ar', 'description_en', 'image_url']) {
+      if (payload[key] !== (current[key] ?? '')) allowed[key] = payload[key];
+    }
+    return allowed;
+  }
 
   function hasPermission(permission) {
     if (!state.user || !state.user.permissions) return false;
@@ -214,6 +227,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const hash = window.location.hash || '#/dashboard';
     const route = hash.replace('#/', '').split('/')[0] || 'dashboard';
 
+    if (state.user?.role === 'menu_editor' && !['menu', 'restaurant-menu'].includes(route)) {
+      window.location.hash = '#/menu';
+      return;
+    }
     // Route Permission Check & Auto Redirect
     const requiredPerm = routePermissions[route];
     if (requiredPerm && !hasPermission(requiredPerm)) {
@@ -383,7 +400,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   ${stats.recentActivity.map(a => `
                     <li style="padding: 0.6rem 0; border-bottom: 1px solid var(--color-cream-dark); font-size: 0.85rem;">
                       <div style="font-weight: 600; color: var(--color-navy);">${a.action}</div>
-                      <div style="color: var(--color-charcoal-light);">${a.details || ''}</div>
+                      <div style="color: var(--color-charcoal-light);">${ozEscape(a.details || '')}</div>
                       <div style="font-size: 0.75rem; color: #95a5a6;">${a.user_email} • ${new Date(a.created_at).toLocaleString()}</div>
                     </li>
                   `).join('')}
@@ -569,7 +586,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="page-header">
           <div class="page-title">
             <h1>${isAr ? 'إدارة قائمة مشروبات وحلويات المقهى' : 'Café Menu Manager'}</h1>
-            <p>${isAr ? 'إدارة الأصناف، تصفية بالتصنيفات، وتعديل وتصنيف المنتجات' : 'Filter by category, edit item details, upload photos, and manage categories'}</p>
+            <p>${isAr ? 'إدارة الأصناف، تصفية بالتصنيفات، وتعديل وتصنيف المنتجات' : 'Filter items and edit menu details'}</p>
           </div>
           <div class="header-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             ${!isEditor ? `
@@ -583,7 +600,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </button>
             ` : `
             <div style="font-size: 0.85rem; color: var(--color-charcoal-light); display: flex; align-items: center; gap: 0.5rem; background: var(--color-cream); padding: 0.4rem 0.85rem; border-radius: 8px; border: 1px solid var(--color-cream-dark);">
-              <span>🛡️ ${isAr ? 'صلاحية: تعديل أسماء الأصناف، الأوصاف، وصور المنتجات' : 'Scope: Edit item names, descriptions & photos'}</span>
+              <span>🛡️ ${isAr ? 'صلاحية: تعديل الأسماء والأوصاف والصور والتوفر فقط' : 'Edit names, descriptions, photos and availability only'}</span>
             </div>
             `}
           </div>
@@ -642,13 +659,13 @@ document.addEventListener('DOMContentLoaded', () => {
                   `;
 
                   return `
-                    <tr data-name="${(item.name_ar + ' ' + item.name_en).toLowerCase()}" data-category-id="${item.category_id}">
+                    <tr data-name="${ozEscape((item.name_ar + ' ' + item.name_en).toLowerCase())}" data-category-id="${item.category_id}">
                       <td>
                         <div style="display: flex; align-items: center; gap: 0.75rem;">
                           ${imgBoxHtml}
                           <div>
-                            <div style="font-weight: 700; color: var(--color-navy);">${isAr ? item.name_ar : item.name_en}</div>
-                            <div style="font-size: 0.75rem; color: var(--color-charcoal-light);">${isAr ? (item.description_ar || '') : (item.description_en || '')}</div>
+                            <div style="font-weight: 700; color: var(--color-navy);">${ozEscape(isAr ? item.name_ar : item.name_en)}</div>
+                            <div style="font-size: 0.75rem; color: var(--color-charcoal-light);">${ozEscape(isAr ? (item.description_ar || '') : (item.description_en || ''))}</div>
                           </div>
                         </div>
                       </td>
@@ -1083,11 +1100,11 @@ document.addEventListener('DOMContentLoaded', () => {
       <form id="menu-item-form">
         <div class="form-group">
           <label>${isAr ? 'اسم الصنف (بالعربية) *' : 'Item Name (Arabic) *'}</label>
-          <input type="text" id="item-name-ar" class="form-control" required value="${item ? item.name_ar : ''}">
+          <input type="text" id="item-name-ar" class="form-control" required value="${ozEscape(item ? item.name_ar : '')}">
         </div>
         <div class="form-group">
           <label>${isAr ? 'اسم الصنف (English) *' : 'Item Name (English) *'}</label>
-          <input type="text" id="item-name-en" class="form-control" required value="${item ? item.name_en : ''}">
+          <input type="text" id="item-name-en" class="form-control" required value="${ozEscape(item ? item.name_en : '')}">
         </div>
         <div class="form-group">
           <label>${isAr ? 'التصنيف (Category) *' : 'Category *'}</label>
@@ -1097,12 +1114,12 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="form-group">
           <label>${isAr ? 'السعر (بالريال) *' : 'Price (in SAR) *'}</label>
-          <input type="number" step="0.5" id="item-price" class="form-control" required value="${item ? item.price : '15'}" ${isEditor ? 'readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
+          <input type="number" step="0.5" id="item-price" class="form-control" required value="${item ? item.price : '15'}" ${isEditor ? 'disabled readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
           ${isEditor ? `<small style="display:block; color:var(--color-charcoal-light); margin-top:4px;">🔒 ${isAr ? 'تعديل السعر مخصص للإدارة العامة فقط' : 'Price modification locked to Administration'}</small>` : ''}
         </div>
         <div class="form-group">
           <label>${isAr ? 'السعرات الحرارية' : 'Calories (kcal)'}</label>
-          <input type="number" id="item-calories" class="form-control" value="${item && item.calories ? item.calories : ''}" ${isEditor ? 'readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
+          <input type="number" id="item-calories" class="form-control" value="${item && item.calories ? item.calories : ''}" ${isEditor ? 'disabled readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
         </div>
 
         <!-- PRODUCT IMAGE MANAGEMENT CONTROL -->
@@ -1141,11 +1158,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <div class="form-group">
           <label>${isAr ? 'الوصف بالعربية' : 'Description (Arabic)'}</label>
-          <textarea id="item-desc-ar" class="form-control">${item ? (item.description_ar || '') : ''}</textarea>
+          <textarea id="item-desc-ar" class="form-control">${ozEscape(item ? (item.description_ar || '') : '')}</textarea>
         </div>
         <div class="form-group">
           <label>${isAr ? 'الوصف بالإنجليزية' : 'Description (English)'}</label>
-          <textarea id="item-desc-en" class="form-control">${item ? (item.description_en || '') : ''}</textarea>
+          <textarea id="item-desc-en" class="form-control">${ozEscape(item ? (item.description_en || '') : '')}</textarea>
         </div>
       </form>
     `;
@@ -1255,11 +1272,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Handle Image Removal
     document.getElementById('btn-remove-item-image').addEventListener('click', async () => {
-      if (item && item.id) {
-        try {
-          await api(`/menu/items/${item.id}/image`, { method: 'DELETE' });
-        } catch (e) {}
-      }
       document.getElementById('item-image-url').value = '';
       const previewBox = document.getElementById('item-img-preview-box');
       if (previewBox) previewBox.style.setProperty('display', 'none', 'important');
@@ -1296,7 +1308,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnSave.textContent = isAr ? 'جاري الحفظ...' : 'Saving...';
 
         if (item) {
-          await api(`/menu/items/${item.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          await api(`/menu/items/${item.id}`, { method: 'PUT', body: JSON.stringify(isEditor ? menuContent(payload, item) : payload) });
         } else {
           await api('/menu/items', { method: 'POST', body: JSON.stringify(payload) });
         }
@@ -1402,13 +1414,13 @@ document.addEventListener('DOMContentLoaded', () => {
                   `;
 
                   return `
-                    <tr data-name="${(item.name_ar + ' ' + item.name_en).toLowerCase()}" data-category-id="${item.category_id}">
+                    <tr data-name="${ozEscape((item.name_ar + ' ' + item.name_en).toLowerCase())}" data-category-id="${item.category_id}">
                       <td>
                         <div style="display: flex; align-items: center; gap: 0.75rem;">
                           ${imgBoxHtml}
                           <div>
-                            <div style="font-weight: 700; color: var(--color-navy);">${isAr ? item.name_ar : item.name_en}</div>
-                            <div style="font-size: 0.75rem; color: var(--color-charcoal-light);">${isAr ? (item.description_ar || '') : (item.description_en || '')}</div>
+                            <div style="font-weight: 700; color: var(--color-navy);">${ozEscape(isAr ? item.name_ar : item.name_en)}</div>
+                            <div style="font-size: 0.75rem; color: var(--color-charcoal-light);">${ozEscape(isAr ? (item.description_ar || '') : (item.description_en || ''))}</div>
                           </div>
                         </div>
                       </td>
@@ -1726,11 +1738,11 @@ document.addEventListener('DOMContentLoaded', () => {
       <form id="rest-item-form">
         <div class="form-group">
           <label>${isAr ? 'اسم الصنف (بالعربية) *' : 'Item Name (Arabic) *'}</label>
-          <input type="text" id="rest-item-name-ar" class="form-control" required value="${item ? item.name_ar : ''}">
+          <input type="text" id="rest-item-name-ar" class="form-control" required value="${ozEscape(item ? item.name_ar : '')}">
         </div>
         <div class="form-group">
           <label>${isAr ? 'اسم الصنف (English) *' : 'Item Name (English) *'}</label>
-          <input type="text" id="rest-item-name-en" class="form-control" required value="${item ? item.name_en : ''}">
+          <input type="text" id="rest-item-name-en" class="form-control" required value="${ozEscape(item ? item.name_en : '')}">
         </div>
         <div class="form-group">
           <label>${isAr ? 'التصنيف (Category) *' : 'Category *'}</label>
@@ -1740,12 +1752,12 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div class="form-group">
           <label>${isAr ? 'السعر (بالريال) *' : 'Price (in SAR) *'}</label>
-          <input type="number" step="0.5" id="rest-item-price" class="form-control" required value="${item ? item.price : '20'}" ${isEditor ? 'readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
+          <input type="number" step="0.5" id="rest-item-price" class="form-control" required value="${item ? item.price : '20'}" ${isEditor ? 'disabled readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
           ${isEditor ? `<small style="display:block; color:var(--color-charcoal-light); margin-top:4px;">🔒 ${isAr ? 'تعديل السعر مخصص للإدارة العامة فقط' : 'Price modification locked to Administration'}</small>` : ''}
         </div>
         <div class="form-group">
           <label>${isAr ? 'السعرات الحرارية' : 'Calories (kcal)'}</label>
-          <input type="number" id="rest-item-calories" class="form-control" value="${item && item.calories ? item.calories : ''}" ${isEditor ? 'readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
+          <input type="number" id="rest-item-calories" class="form-control" value="${item && item.calories ? item.calories : ''}" ${isEditor ? 'disabled readonly style="background:var(--color-cream); cursor:not-allowed;"' : ''}>
         </div>
 
         <!-- PRODUCT IMAGE MANAGEMENT CONTROL -->
@@ -1784,11 +1796,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <div class="form-group">
           <label>${isAr ? 'الوصف بالعربية' : 'Description (Arabic)'}</label>
-          <textarea id="rest-item-desc-ar" class="form-control">${item ? (item.description_ar || '') : ''}</textarea>
+          <textarea id="rest-item-desc-ar" class="form-control">${ozEscape(item ? (item.description_ar || '') : '')}</textarea>
         </div>
         <div class="form-group">
           <label>${isAr ? 'الوصف بالإنجليزية' : 'Description (English)'}</label>
-          <textarea id="rest-item-desc-en" class="form-control">${item ? (item.description_en || '') : ''}</textarea>
+          <textarea id="rest-item-desc-en" class="form-control">${ozEscape(item ? (item.description_en || '') : '')}</textarea>
         </div>
       </form>
     `;
@@ -1886,7 +1898,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnSave.textContent = isAr ? 'جاري الحفظ...' : 'Saving...';
 
         if (item && item.id) {
-          await api(`/restaurant/items/${item.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          await api(`/restaurant/items/${item.id}`, { method: 'PUT', body: JSON.stringify(isEditor ? menuContent(payload, item) : payload) });
         } else {
           await api('/restaurant/items', { method: 'POST', body: JSON.stringify(payload) });
         }
@@ -2373,7 +2385,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <button class="btn btn-gold" id="save-seo-modal-btn">${isAr ? 'حفظ بيانات SEO' : 'Save SEO Metadata'}</button>
     `;
 
-    openModal(`${isAr ? 'تعديل SEO لـ:' : 'Edit SEO for:'} ${isAr ? item.name_ar : item.name_en}`, bodyHtml, footerHtml);
+    openModal(`${isAr ? 'تعديل SEO لـ:' : 'Edit SEO for:'} ${ozEscape(isAr ? item.name_ar : item.name_en)}`, bodyHtml, footerHtml);
 
     const titleInput = document.getElementById('seo-modal-title');
     const descInput = document.getElementById('seo-modal-desc');
@@ -2944,7 +2956,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td>${new Date(l.created_at).toLocaleString()}</td>
                     <td><strong>${l.user_email || 'System'}</strong></td>
                     <td><span class="badge badge-info">${l.action}</span></td>
-                    <td>${l.details || ''}</td>
+                    <td>${ozEscape(l.details || '')}</td>
                     <td><code>${l.ip_address}</code></td>
                   </tr>
                 `).join('')}

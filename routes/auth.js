@@ -12,7 +12,7 @@ const loginAttempts = new Map();
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1';
+    const ip = req.ip;
 
     // Check rate limit (max 5 attempts per minute)
     const attempts = loginAttempts.get(ip) || { count: 0, firstAttempt: Date.now() };
@@ -69,7 +69,7 @@ router.post('/login', async (req, res) => {
     // Set secure HTTP-only cookie
     res.cookie('oz_admin_token', token, {
       httpOnly: true,
-      secure: false, // Set true in HTTPS production
+      secure: req.secure,
       maxAge: 12 * 60 * 60 * 1000, // 12 hours
       sameSite: 'lax'
     });
@@ -80,7 +80,6 @@ router.post('/login', async (req, res) => {
     return res.json({
       success: true,
       message: 'Login successful',
-      token,
       user: {
         id: user.id,
         name: user.full_name,
@@ -88,7 +87,7 @@ router.post('/login', async (req, res) => {
         role: user.role_slug,
         roleName: user.role_name,
         preferredLang: user.preferred_lang,
-        permissions: JSON.parse(user.permissions || '[]')
+        permissions: user.role_slug === 'menu_editor' ? ['manage_menu'] : JSON.parse(user.permissions || '[]')
       }
     });
   } catch (err) {

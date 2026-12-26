@@ -113,6 +113,7 @@ async function initRestaurantDb() {
     )
   `);
 
+  if (await get('SELECT id FROM restaurant_categories LIMIT 1')) return;
   // Check if categories need seeding
   const existingCats = await query('SELECT id, slug FROM restaurant_categories');
   const catMap = {};

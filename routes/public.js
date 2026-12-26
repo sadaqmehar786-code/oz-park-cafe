@@ -3,9 +3,6 @@ const router = express.Router();
 const path = require('path');
 const { get, query } = require('../db');
 
-// Serve uploaded media files publicly via /api/v1/public/uploads/*
-router.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
-
 // GET /api/v1/public/admin-app-js - Serve latest admin app.js directly without caching
 router.get('/admin-app-js', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -13,20 +10,6 @@ router.get('/admin-app-js', (req, res) => {
   res.setHeader('Expires', '0');
   res.type('application/javascript');
   res.sendFile(path.join(__dirname, '..', 'admin', 'app.js'));
-});
-
-// GET /api/v1/public/force-sync-menu - Force sync finalized 52 menu items
-router.get('/force-sync-menu', async (req, res) => {
-  try {
-    const { syncFinalizedMenu } = require('../db');
-    if (typeof syncFinalizedMenu === 'function') {
-      await syncFinalizedMenu();
-    }
-    const items = await query('SELECT id, name_en, price FROM menu_items ORDER BY id ASC');
-    res.json({ success: true, count: items.length, sample: items.slice(0, 5) });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
 });
 
 // GET /api/v1/public/init - Single aggregated payload for public website frontend initialization
@@ -42,12 +25,6 @@ router.get('/init', async (req, res) => {
       try { settings.integrations = JSON.parse(settings.integrations || '{}'); } catch(e){}
       try { settings.brand_colors = JSON.parse(settings.brand_colors || '{}'); } catch(e){}
     }
-
-    const { run } = require('../db');
-    try {
-      await run('UPDATE menu_items SET price = 13 WHERE name_en = "7UP Mojito"');
-      await run('UPDATE menu_items SET price = 17 WHERE name_en = "Code Red Mojito"');
-    } catch(e) {}
 
     const categories = await query('SELECT * FROM menu_categories ORDER BY display_order ASC, id ASC');
     const menuItems = await query(`

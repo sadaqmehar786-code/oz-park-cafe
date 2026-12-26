@@ -9,33 +9,25 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Initialize Database
-initDb().then(async () => {
-  console.log('[Server] Database initialized successfully');
-  try {
-    const { updateDessertsMenu } = require('./db');
-    await updateDessertsMenu();
-  } catch (e) {
-    console.error('[Server] Failed to auto-update desserts on boot:', e);
-  }
-  try {
-    const { initRestaurantDb } = require('./restaurant_db');
-    await initRestaurantDb();
-  } catch (e) {
-    console.error('[Server] Failed to init restaurant db on boot:', e);
-  }
-}).catch(err => {
-  console.error('[Server] Database initialization failed:', err);
-});
+const ready = initDb().then(() => require('./restaurant_db').initRestaurantDb());
 
 // Middleware
+app.disable('x-powered-by');
+app.set('trust proxy', 'loopback');
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'SAMEORIGIN');
+  if (/^\/(admin|api\/v1\/auth)/i.test(req.path)) res.set('Cache-Control', 'no-store');
+  next();
+});
 app.use(cors());
 app.use(cookieParser());
 app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
 // Serve uploads statically via public API path for Amplify proxying
-app.use('/api/v1/public/uploads', express.static(path.join(__dirname, 'uploads')));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/api/v1/public/uploads', express.static(path.join(__dirname, 'uploads'), { setHeaders: res => res.set('Content-Security-Policy', "default-src 'none'; sandbox") }));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { setHeaders: res => res.set('Content-Security-Policy', "default-src 'none'; sandbox") }));
 
 // Direct dynamic API asset endpoints to bypass static caches (Express 5 compatible)
 app.get('/api/v1/public/admin-app-js', (req, res) => {
@@ -89,16 +81,6 @@ app.get('/admin/style.css', (req, res) => {
 app.use('/admin-assets', express.static(path.join(__dirname, 'admin')));
 
 // API Routes
-app.get('/api/v1/public/force-sync-menu', async (req, res) => {
-  try {
-    const { syncFinalizedMenu, query } = require('./db');
-    await syncFinalizedMenu();
-    const items = await query('SELECT id, name_en, price FROM menu_items ORDER BY id ASC');
-    res.json({ success: true, count: items.length, sample: items.slice(0, 5) });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
 app.use('/api/v1/auth', require('./routes/auth'));
 app.use('/api/v1/dashboard', require('./routes/dashboard'));
 app.use('/api/v1/pages', require('./routes/pages'));
@@ -162,24 +144,23 @@ app.get(['/order', '/hotel'], (req, res) => {
 });
 
 // Serve Public Website Static Assets
-app.use(express.static(__dirname));
+app.use('/assets', express.static(path.join(__dirname, 'assets')));
+for (const file of ['index.html', 'menu.html', 'restaurant-menu.html', 'order.html', 'style.css', 'script.js']) {
+  app.get('/' + file, (req, res) => res.sendFile(path.join(__dirname, file)));
+}
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
-// Catch-all handler for public website
-app.use((req, res) => {
-  if (req.path.startsWith('/api/') || req.path.startsWith('/admin')) {
-    return res.status(404).json({ success: false, error: 'Endpoint or page not found' });
-  }
-  res.sendFile(path.join(__dirname, 'index.html'));
+app.use((req, res) => res.status(404).json({ success: false, error: 'Not found' }));
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  res.status(err.status || 400).json({ success: false, error: 'Invalid request' });
 });
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`====================================================`);
-  console.log(`  OZ PARK CAFÉ SERVER RUNNING ON PORT ${PORT}`);
-  console.log(`  Public Website:   http://localhost:${PORT}/`);
-  console.log(`  Admin Dashboard:  http://localhost:${PORT}/admin/login`);
-  console.log(`  API Base:         http://localhost:${PORT}/api/v1/`);
-  console.log(`====================================================`);
+ready.then(() => app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
+  console.log('OZ Park listening on port', PORT);
+})).catch(err => {
+  console.error('Database initialization failed', err.message);
+  process.exit(1);
 });
 
 module.exports = app;

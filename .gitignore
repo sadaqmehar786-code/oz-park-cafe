@@ -2,3 +2,12 @@
 node_modules/
 *.zip
 rules.json
+
+/data/
+/uploads/
+/scratch/
+.env*
+*.db
+*.db-*
+*.pem
+*.sqlite*

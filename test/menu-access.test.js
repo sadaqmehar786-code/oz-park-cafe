@@ -1,0 +1,67 @@
+// Exercise both route modules against an isolated, disposable SQLite database.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomBytes } = require('node:crypto');
+const express = require('express');
+
+test('F&B access on both menus', async t => {
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'oz-access-'));
+  for (const dir of ['middleware', 'routes']) fs.cpSync(path.join(__dirname, '..', dir), path.join(tmp, dir), { recursive: true });
+  for (const file of ['db.js', 'restaurant_db.js']) fs.copyFileSync(path.join(__dirname, '..', file), path.join(tmp, file));
+  fs.symlinkSync(path.resolve(__dirname, '../node_modules'), path.join(tmp, 'node_modules'), 'junction');
+  const load = file => require(path.join(tmp, file));
+  const { db, initDb, get, run } = load('db.js');
+  t.after(async () => {
+    await new Promise(resolve => db.close(resolve));
+    fs.unlinkSync(path.join(tmp, 'node_modules'));
+    fs.rmSync(tmp, { recursive: true });
+  });
+  const password = randomBytes(24).toString('hex');
+  process.env.OZ_INITIAL_ADMIN_PASSWORD = password;
+  await initDb();
+  await load('restaurant_db.js').initRestaurantDb();
+  const editor = await get("SELECT id FROM roles WHERE slug='menu_editor'");
+  await run("UPDATE users SET role_id=?", [editor.id]);
+  const app = express();
+  app.use(express.json());
+  for (const section of ['auth', 'menu', 'restaurant', 'settings', 'users']) {
+    app.use('/api/v1/' + section, load('routes/' + section + '.js'));
+  }
+  const server = app.listen(0,'127.0.0.1');
+  await require('node:events').once(server,'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/v1/';
+  let cookie = '';
+  async function request(route, method, body, status) {
+    const res = await fetch(base + route, { method, body: JSON.stringify(body), headers: { cookie, 'Content-Type': 'application/json' } });
+    assert.equal(res.status, status, method + ' ' + route + ' returned ' + res.status);
+    if (res.headers.has('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
+    return res.json();
+  }
+  await request('auth/login','POST',{email:'admin@ozparkcafe.com', password},200);
+  await request('users', 'GET', undefined, 403);
+  await request('settings/general', 'PUT', {}, 403);
+  for (const section of ['menu','restaurant']) {
+    const table = section + '_items';
+    const row = await get('SELECT * FROM ' + table + ' LIMIT 1');
+    const url = section + '/items/' + row.id;
+    const read = () => get('SELECT * FROM ' + table + ' WHERE id=?', [row.id]);
+    for (const field of ['calories','price','discount_price','category_id','display_order','sizes','is_featured','seo_title','ingredients_ar','allergens','deleted_at']) {
+      await request(url,'PUT',{name_en:'blocked',[field]:1},403);
+    }
+    await request(url,'DELETE',{},403);
+    await request(section+'/categories','POST',{},403);
+    await request(section+'/items','POST',{},403);
+    await request(url+'/availability','PATCH',{status:'invalid'},400);
+    await request(url+'/availability','PATCH',{status:'available',calories:0},403);
+    assert.deepEqual(await read(),row);
+    const update = {name_en:'Example',name_ar:'مثال',description_en:'Content',description_ar:'وصف',image_url:''};
+    await request(url,'PUT',update,200);
+    await request(url+'/availability','PATCH',{status:'unavailable'},200);
+    const after = await read();
+    assert.deepEqual(after,{...row,...update,updated_at:after.updated_at,availability_status:'unavailable'});
+  }
+  assert.ok(await get("SELECT id FROM audit_logs WHERE action='TOGGLE_RESTAURANT_AVAILABILITY'"));
+});

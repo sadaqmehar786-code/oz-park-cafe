@@ -53,14 +53,6 @@ async function initDb() {
   `);
 
   await run(`
-    INSERT OR IGNORE INTO menu_categories (id, name_en, name_ar, slug, icon, display_order)
-    VALUES (5, 'Desserts & Cakes', 'الحلويات والكيك', 'desserts', '🍰', 5)
-  `);
-  await run(`
-    UPDATE menu_categories SET name_en = 'Desserts & Cakes', name_ar = 'الحلويات والكيك', icon = '🍰', display_order = 5 WHERE slug = 'desserts' OR id = 5
-  `);
-
-  await run(`
     CREATE TABLE IF NOT EXISTS roles (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -372,72 +364,12 @@ async function initDb() {
     )
   `);
 
-  try {
-    const items = await query('SELECT id, image_url FROM menu_items');
-    for (const i of items) {
-      if (i.image_url && !i.image_url.startsWith('/') && !i.image_url.startsWith('http')) {
-        await run('UPDATE menu_items SET image_url = ? WHERE id = ?', ['/' + i.image_url, i.id]);
-      }
+  // Existing databases are managed through the dashboard. Never reseed on restart.
+  if (!(await get('SELECT id FROM roles LIMIT 1'))) {
+    if (!process.env.OZ_INITIAL_ADMIN_PASSWORD || process.env.OZ_INITIAL_ADMIN_PASSWORD.length < 14) {
+      throw new Error('Set OZ_INITIAL_ADMIN_PASSWORD for the first installation');
     }
-  } catch (e) {}
-
-  await seedData();
-  await syncFinalizedMenu();
-
-  // Purge any legacy demo items not present in official 52 finalized menu list
-  await run(`
-    DELETE FROM menu_items 
-    WHERE name_en IN ('Signature Sea Breeze Cold Brew', 'V60 Pour Over', 'Iced Spanish Latte')
-    OR name_en NOT IN (
-      'Spanish Latte', 'Café Latte', 'Cappuccino', 'Double Espresso', 'Turkish Coffee', 
-      'Turkish Coffee with Milk', 'Cortado', 'French Coffee', 'Macchiato', 'Americano', 
-      'Flat White', 'Mocha', 'White Mocha', 'V60', 'Arabic Coffee Pot', 'Arabic Coffee Cup', 
-      'Red Tea', 'Green Tea', 'Tea Pot', 'Herbal Tea Blend', 
-      'Add-ons (Vanilla, Hazelnut, Caramel, Whipped Cream, Chocolate Sauce)', 
-      'Ice Americano', 'Ice Spanish Latte', 'Ice Caramel Macchiato', 'Ice White Mocha', 
-      'Ice V60', 'Vanilla Milkshake', 'Oreo Frappuccino', 'Chocolate Frappuccino', 
-      'Caramel Frappuccino', '7UP Mojito', 'Code Red Mojito', 
-      'Oreo Mix', 'Baby Love', 'Avocado with Honey', 'Banana with Milk', 'Lemon Mint', 
-      'Strawberry Juice', 'Guava Juice', 'Mango Juice', 'Watermelon Juice', 'Pineapple Juice', 
-      'Passion Fruit Smoothie', 'Red Berry Smoothie', 'Blueberry Smoothie', 'Strawberry Smoothie', 
-      'Mixed Berry Smoothie', 'Red Velvet Cake', 'Pistachio Cake', 'Oreo Cake', 
-      'Chocolate Hazelnut Cake', 'Lotus Cake'
-    )
-  `);
-  try {
-    await run("UPDATE menu_items SET image_url = '' WHERE image_url LIKE '%assets/images%' OR image_url IS NULL");
-  } catch (e) {}
-
-  // Ensure F&B Menu Manager role and user exist
-  try {
-    let role = await get('SELECT id FROM roles WHERE slug = "menu_editor"');
-    if (!role) {
-      const res = await run(
-        'INSERT INTO roles (name, slug, description, permissions) VALUES (?, ?, ?, ?)',
-        ['F&B Menu Manager', 'menu_editor', 'Can manage food and beverage item names, descriptions, and photos for cafe and restaurant.', JSON.stringify(['manage_menu'])]
-      );
-      role = { id: res.id };
-    } else {
-      await run('UPDATE roles SET permissions = ? WHERE id = ?', [JSON.stringify(['manage_menu']), role.id]);
-    }
-
-    const email = '[redacted]';
-    const pass = '[redacted]';
-    const hash = bcrypt.hashSync(pass, 10);
-    const user = await get('SELECT id FROM users WHERE email = ?', [email]);
-    if (!user) {
-      await run(
-        'INSERT INTO users (full_name, email, password_hash, role_id, status, preferred_lang) VALUES (?, ?, ?, ?, ?, ?)',
-        ['Sayed Ahmed', email, hash, role.id, 'active', 'ar']
-      );
-    } else {
-      await run(
-        'UPDATE users SET password_hash = ?, role_id = ?, status = "active", full_name = "Sayed Ahmed" WHERE id = ?',
-        [hash, role.id, user.id]
-      );
-    }
-  } catch (err) {
-    console.error('Error ensuring F&B user on boot:', err);
+    await seedData();
   }
 }
 
@@ -446,6 +378,7 @@ async function seedData() {
   const roleCount = await get('SELECT COUNT(*) as count FROM roles');
   if (roleCount.count === 0) {
     const defaultRoles = [
+      { name: 'F&B Menu Manager', slug: 'menu_editor', description: 'Edit menu text, photos and availability', permissions: JSON.stringify(['manage_menu']) },
       { name: 'Super Admin', slug: 'super_admin', description: 'Full access to all features.', permissions: JSON.stringify(['*']) },
       { name: 'Administrator', slug: 'administrator', description: 'Manage pages, menu, offers, blog, media, and staff.', permissions: JSON.stringify(['view_dashboard', 'manage_pages', 'manage_menu', 'manage_offers', 'manage_blog', 'manage_seo', 'manage_media', 'manage_gallery', 'manage_users', 'manage_settings']) },
       { name: 'Content Editor', slug: 'content_editor', description: 'Manage content and media.', permissions: JSON.stringify(['view_dashboard', 'manage_pages', 'manage_offers', 'manage_blog', 'manage_media', 'manage_gallery']) },
@@ -463,7 +396,7 @@ async function seedData() {
   const userCount = await get('SELECT COUNT(*) as count FROM users');
   if (userCount.count === 0) {
     const superAdminRole = await get('SELECT id FROM roles WHERE slug = "super_admin"');
-    const passwordHash = bcrypt.hashSync('[redacted]', 10);
+    const passwordHash = bcrypt.hashSync(process.env.OZ_INITIAL_ADMIN_PASSWORD, 12);
     await run(`
       INSERT INTO users (full_name, email, password_hash, phone, role_id, status, preferred_lang)
       VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -752,17 +685,6 @@ async function seedData() {
     }
   }
 
-  // Cleanup any legacy or missing image upload paths from database
-  await run(`
-    UPDATE menu_items 
-    SET image_url = NULL 
-    WHERE image_url IS NOT NULL 
-    AND (
-      image_url LIKE '%ChatGPT_Image%' 
-      OR image_url LIKE '%placeholder%'
-    );
-  `);
-
   await syncFinalizedMenu();
   console.log('[Database] Seeded all extracted finalized menu items cleanly!');
 }
@@ -880,48 +802,4 @@ async function syncFinalizedMenu() {
   }
 }
 
-async function updateDessertsMenu() {
-  const desserts = [
-    { name_en: 'Dolce Delice Cake', name_ar: 'دولتشي ديليتشي كيك', calories: 450, price: 20 },
-    { name_en: 'Molten Lava Cake', name_ar: 'مولتن لافا كيك', calories: 472, price: 21 },
-    { name_en: 'Chocolate Cake Box', name_ar: 'كيكة الشوكولاتة علبة', calories: 518, price: 21 },
-    { name_en: 'Blueberry Cheesecake', name_ar: 'تشيزكيك مقلوب', calories: 475, price: 25 },
-    { name_en: 'Cheese Croissant', name_ar: 'كرواسون جبن', calories: 320, price: 9 },
-    { name_en: 'Fresh Mini Pancakes', name_ar: 'ميني بانكيك طازج', calories: 217, price: 20 },
-    { name_en: 'Fresh Waffles', name_ar: 'وافل طازج', calories: 370, price: 20 }
-  ];
-
-  try {
-    await run(`
-      INSERT OR IGNORE INTO menu_categories (name_en, name_ar, slug, icon, display_order)
-      VALUES ('Desserts & Cakes', 'الحلويات والكيك', 'desserts', '🍰', 6)
-    `);
-
-    const cat = await get('SELECT id FROM menu_categories WHERE slug = "desserts"');
-    if (!cat) return;
-
-    await run('DELETE FROM menu_items WHERE category_id = ?', [cat.id]);
-
-    for (const item of desserts) {
-      const slug = item.name_en.toLowerCase().replace(/[^a-z0-9-]/g, '-') + '-' + Math.floor(Math.random()*1000);
-      await run(`
-        INSERT INTO menu_items (
-          category_id, name_en, name_ar, slug, price, calories, is_hot, is_cold, is_featured, image_url
-        ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, NULL)
-      `, [cat.id, item.name_en, item.name_ar, slug, item.price, item.calories]);
-    }
-    console.log('[Database] Updated desserts category with 7 new items cleanly!');
-  } catch (err) {
-    console.error('[Database] Failed to update desserts:', err);
-  }
-}
-
-module.exports = {
-  db,
-  query,
-  get,
-  run,
-  initDb,
-  syncFinalizedMenu,
-  updateDessertsMenu
-};
+module.exports = { db, query, get, run, initDb };

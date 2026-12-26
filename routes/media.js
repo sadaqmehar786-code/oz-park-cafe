@@ -12,32 +12,49 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDir);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    const basename = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9]/g, '_');
-    cb(null, `${basename}_${Date.now()}${ext}`);
-  }
-});
-
-// File filter (restrict dangerous extensions)
-const fileFilter = (req, file, cb) => {
-  const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'video/mp4', 'application/pdf'];
-  if (allowedMimeTypes.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(new Error('Invalid file type. Only JPG, PNG, WEBP, GIF, SVG, MP4, and PDF are allowed.'));
-  }
-};
-
+const { randomBytes } = require('node:crypto');
+const { execFile } = require('node:child_process');
+const convert = require('node:util').promisify(execFile);
+const photo = multer({ storage: multer.memoryStorage(), limits: { files: 1, fields: 0, fileSize: 12 * 1024 * 1024 } });
 const upload = multer({
-  storage,
-  fileFilter,
-  limits: { fileSize: 15 * 1024 * 1024 } // 15MB limit
+  storage: multer.diskStorage({
+    destination: uploadsDir,
+    filename(req, file, cb) {
+      const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp',
+        'image/gif': '.gif', 'video/mp4': '.mp4', 'application/pdf': '.pdf' }[file.mimetype];
+      if (!ext) return cb(new Error('Unsupported file type'));
+      cb(null, randomBytes(16).toString('hex') + ext);
+    }
+  }),
+  limits: { fileSize: 15 * 1024 * 1024 }
 });
+
+async function menuPhoto(req, res) {
+  if (!req.file || !['image/jpeg','image/png','image/webp','image/gif'].includes(req.file.mimetype)) {
+    return res.status(400).json({ success: false, error: 'Choose a JPEG, PNG, WebP or GIF' });
+  }
+  const filename = 'menu_' + req.user.id + '_' + randomBytes(16).toString('hex') + '.jpg';
+  const target = path.join(uploadsDir, filename);
+  const source = path.join(require('os').tmpdir(), randomBytes(24).toString('hex'));
+  try {
+    await fs.promises.writeFile(source, req.file.buffer, { flag: 'wx', mode: 0o600 });
+    await convert('python3', ['-c', [
+      'import sys',
+      'from PIL import Image, ImageOps',
+      'im = Image.open(sys.argv[1], formats=["JPEG","PNG","WEBP","GIF"])',
+      'if im.width * im.height > 25000000: raise ValueError()',
+      'im.thumbnail((800,800))',
+      'ImageOps.exif_transpose(im).convert("RGB").save(sys.argv[2],"JPEG",quality=85)'
+    ].join('\n'), source, target], { timeout: 15000 });
+    await logAudit(req, 'UPLOAD_MENU_PHOTO', filename);
+    res.json({ success: true, data: [{ file_path: '/api/v1/public/uploads/' + filename }] });
+  } catch {
+    await fs.promises.unlink(target).catch(() => {});
+    res.status(400).json({ success: false, error: 'Invalid or oversized photo' });
+  } finally {
+    await fs.promises.unlink(source).catch(() => {});
+  }
+}
 
 // GET /api/v1/media
 router.get('/', authenticate, requirePermission('manage_media'), async (req, res) => {
@@ -67,6 +84,9 @@ router.get('/', authenticate, requirePermission('manage_media'), async (req, res
 
 // POST /api/v1/media/upload
 router.post('/upload', authenticate, (req, res, next) => {
+  if (req.user.role === 'menu_editor') {
+    return photo.single('files')(req, res, err => err ? next(err) : menuPhoto(req, res).catch(next));
+  }
   const perms = (req.user && req.user.permissions) || [];
   if (perms.includes('*') || perms.includes('manage_media') || perms.includes('manage_menu')) {
     return next();
@@ -84,9 +104,9 @@ router.post('/upload', authenticate, (req, res, next) => {
       // Auto-compress uploaded images to sharp ~20-30KB thumbnails
       if (file.mimetype && file.mimetype.startsWith('image/')) {
         try {
-          const { execSync } = require('child_process');
+
           const pyScript = `from PIL import Image; import sys; im = Image.open(sys.argv[1]); im = im.convert('RGB'); im.thumbnail((500, 500), Image.Resampling.LANCZOS); im.save(sys.argv[1], 'JPEG', quality=82, optimize=True)`;
-          execSync(`python3 -c "${pyScript}" "${file.path}"`);
+          await convert('python3', ['-c', pyScript, file.path], { timeout: 15000 });
         } catch (e) {
           console.error('Auto upload compression error:', e);
         }
@@ -97,12 +117,12 @@ router.post('/upload', authenticate, (req, res, next) => {
       const result = await run(`
         INSERT INTO media_library (file_name, original_name, file_path, mime_type, file_size, uploaded_by)
         VALUES (?, ?, ?, ?, ?, ?)
-      `, [file.filename, file.originalname, relativePath, file.mimetype, file.size, req.user.id]);
+      `, [file.filename, file.filename, relativePath, file.mimetype, file.size, req.user.id]);
 
       uploadedFiles.push({
         id: result.id,
         file_name: file.filename,
-        original_name: file.originalname,
+        original_name: file.filename,
         file_path: relativePath,
         mime_type: file.mimetype,
         file_size: file.size

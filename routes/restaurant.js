@@ -1,3 +1,4 @@
+const { editContent, setAvailability } = require('../middleware/menuContent');
 const express = require('express');
 const router = express.Router();
 const path = require('path');
@@ -238,7 +239,7 @@ router.post('/items', authenticate, requirePermission('manage_menu'), async (req
 });
 
 // PUT /api/v1/restaurant/items/:id
-router.put('/items/:id', authenticate, requirePermission('manage_menu'), async (req, res) => {
+router.put('/items/:id', authenticate, requirePermission('manage_menu'), editContent('restaurant_items'), async (req, res) => {
   try {
     const itemId = parseInt(req.params.id);
     const existing = await get('SELECT * FROM restaurant_items WHERE id = ? AND deleted_at IS NULL', [itemId]);
@@ -261,6 +262,7 @@ router.put('/items/:id', authenticate, requirePermission('manage_menu'), async (
     }
 
     const isMenuEditor = req.user.role === 'menu_editor';
+    const finalImageUrl = image_url === undefined ? existing.image_url : sanitizeImg(image_url);
     const targetCategoryId = isMenuEditor ? existing.category_id : (category_id || existing.category_id);
     const targetPrice = isMenuEditor ? existing.price : (price ? parseFloat(price) : existing.price);
     const targetDiscount = isMenuEditor ? existing.discount_price : (discount_price !== undefined ? (discount_price ? parseFloat(discount_price) : null) : existing.discount_price);
@@ -298,15 +300,7 @@ router.put('/items/:id', authenticate, requirePermission('manage_menu'), async (
 });
 
 // PATCH /api/v1/restaurant/items/:id/availability
-router.patch('/items/:id/availability', authenticate, requirePermission('manage_menu'), async (req, res) => {
-  try {
-    const { status } = req.body;
-    await run('UPDATE restaurant_items SET availability_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [status, req.params.id]);
-    res.json({ success: true, message: 'Status updated' });
-  } catch (err) {
-    res.status(500).json({ success: false, error: 'Failed to update status' });
-  }
-});
+router.patch('/items/:id/availability', authenticate, requirePermission('manage_menu'), setAvailability('restaurant_items'));
 
 // DELETE /api/v1/restaurant/items/:id
 router.delete('/items/:id', authenticate, requirePermission('manage_menu'), async (req, res) => {

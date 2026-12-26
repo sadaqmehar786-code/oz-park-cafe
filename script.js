@@ -1,18 +1,23 @@
+function ozEscape(value) {
+  return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   // ==========================================================================
   // LANGUAGE TOGGLE SYSTEM
   // ==========================================================================
   const langSwitchButtons = document.querySelectorAll('.lang-switch');
-  
+
   let currentLang = localStorage.getItem('preferred-lang') || 'ar';
   const isRestaurantPage = window.location.pathname.includes('restaurant-menu');
   const isMenuPage = !isRestaurantPage && (window.location.pathname.includes('menu.html') || window.location.pathname.endsWith('/menu'));
-  
+
   const applyLanguage = (lang) => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     localStorage.setItem('preferred-lang', lang);
-    
+
     if (isRestaurantPage) {
       document.title = lang === 'ar' 
         ? 'قائمة طعام المطعم - أوز بارك | OZ Park Restaurant Menu' 
@@ -26,7 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ? 'أوز بارك كافيه - تجربة قهوة فاخرة على البحر' 
         : 'OZ Park Cafe - Luxury Sea-view Coffee Lounge';
     }
-    
+
     document.body.classList.add('lang-transition');
     setTimeout(() => {
       document.body.classList.remove('lang-transition');
@@ -36,15 +41,15 @@ document.addEventListener('DOMContentLoaded', () => {
       window.updateCartUI();
     }
   };
-  
+
   applyLanguage(currentLang);
-  
+
   langSwitchButtons.forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       currentLang = currentLang === 'ar' ? 'en' : 'ar';
       applyLanguage(currentLang);
-      
+
       const navMenu = document.querySelector('.nav-menu');
       const hamburger = document.querySelector('.hamburger');
       if (navMenu && navMenu.classList.contains('open')) {
@@ -76,7 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // STICKY HEADER & SCROLL BEHAVIOR
   // ==========================================================================
   const header = document.querySelector('.header-wrapper');
-  
+
   const handleScroll = () => {
     if (window.scrollY > 50) {
       header.classList.add('scrolled');
@@ -84,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
       header.classList.remove('scrolled');
     }
   };
-  
+
   window.addEventListener('scroll', handleScroll);
   handleScroll();
 
@@ -94,13 +99,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const hamburger = document.querySelector('.hamburger');
   const navMenu = document.querySelector('.nav-menu');
   const navLinks = document.querySelectorAll('.nav-link');
-  
+
   if (hamburger && navMenu) {
     hamburger.addEventListener('click', () => {
       hamburger.classList.toggle('open');
       navMenu.classList.toggle('open');
     });
-    
+
     navLinks.forEach(link => {
       link.addEventListener('click', () => {
         hamburger.classList.remove('open');
@@ -155,7 +160,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const nameAr = btn.getAttribute('data-name-ar');
     const nameEn = btn.getAttribute('data-name-en');
     const price = parseFloat(btn.getAttribute('data-price')) || 0;
-    
+
     const qtyEl = btn.parentElement ? btn.parentElement.querySelector('.qty-val') : null;
     const qty = qtyEl ? parseInt(qtyEl.textContent, 10) || 1 : 1;
 
@@ -170,7 +175,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (qtyEl) qtyEl.textContent = 1;
 
     window.updateCartUI();
-    
+
     // Open drawer on add
     const drawer = document.querySelector('.cart-drawer');
     const backdrop = document.querySelector('.cart-backdrop');
@@ -204,9 +209,9 @@ document.addEventListener('DOMContentLoaded', () => {
         </h3>
         <button class="cart-close-btn">&times;</button>
       </div>
-      
+
       <div class="cart-items-list"></div>
-      
+
       <div class="cart-drawer-footer">
         <div class="cart-subtotal">
           <span>
@@ -215,14 +220,14 @@ document.addEventListener('DOMContentLoaded', () => {
           </span>
           <strong class="subtotal-val">0 SAR</strong>
         </div>
-        
+
         <form class="cart-order-form" onsubmit="handleCheckout(event)">
           <label for="table-room-num">
             <span class="lang-ar">رقم الغرفة أو الطاولة *</span>
             <span class="lang-en">Room or Table Number *</span>
           </label>
           <input type="text" id="table-room-num" placeholder="مثال: غرفة 102 أو طاولة 5" required>
-          
+
           <button type="submit" class="btn-checkout">
             <span>💬</span>
             <span class="lang-ar">إرسال الطلب عبر الواتساب</span>
@@ -260,14 +265,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const lang = document.documentElement.lang || 'ar';
     const badge = document.querySelector('.cart-badge');
     const listContainer = document.querySelector('.cart-items-list');
-    
+
     if (!badge || !listContainer) return;
-    
+
     let totalCount = 0;
     let totalPrice = 0;
-    
+
     listContainer.innerHTML = '';
-    
+
     if (cart.length === 0) {
       listContainer.innerHTML = `
         <div class="cart-empty-msg">
@@ -285,15 +290,15 @@ document.addEventListener('DOMContentLoaded', () => {
       cart.forEach(item => {
         totalCount += item.qty;
         totalPrice += item.price * item.qty;
-        
+
         const itemRow = document.createElement('div');
         itemRow.className = 'cart-item-row';
         const nameText = lang === 'ar' ? item.nameAr : item.nameEn;
         const priceText = lang === 'ar' ? `${toArabicNum(item.price * item.qty)} ر.س` : `${item.price * item.qty} SAR`;
-        
+
         itemRow.innerHTML = `
           <div class="cart-item-info">
-            <h4>${nameText}</h4>
+            <h4>${ozEscape(nameText)}</h4>
             <span class="cart-item-price">${priceText}</span>
           </div>
           <div class="quantity-selector">
@@ -305,11 +310,11 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
         listContainer.appendChild(itemRow);
       });
-      
+
       badge.textContent = totalCount;
       badge.style.display = 'flex';
     }
-    
+
     const subtotalValSpan = document.querySelector('.subtotal-val');
     if (subtotalValSpan) {
       if (lang === 'ar') {
@@ -318,7 +323,7 @@ document.addEventListener('DOMContentLoaded', () => {
         subtotalValSpan.textContent = `${totalPrice} SAR`;
       }
     }
-    
+
     localStorage.setItem('oz_cart', JSON.stringify(cart));
   };
 
@@ -345,7 +350,7 @@ document.addEventListener('DOMContentLoaded', () => {
     event.preventDefault();
     const roomInput = document.getElementById('table-room-num');
     if (!roomInput || cart.length === 0) return;
-    
+
     const roomNum = roomInput.value.trim();
     if (!roomNum) {
       alert(document.documentElement.lang === 'ar' ? 'يرجى إدخال رقم الغرفة أو الطاولة' : 'Please enter your Room or Table number');
@@ -355,11 +360,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const lang = document.documentElement.lang || 'ar';
     const whatsappNum = window.cafeWhatsApp || '966550222986';
-    
+
     let message = "";
     let total = 0;
     const isRestaurant = window.location.pathname.includes('restaurant-menu');
-    
+
     if (lang === 'ar') {
       const orderTitle = isRestaurant ? 'طلب مطعم جديد - أوز بارك (OZ Park Restaurant)' : 'طلب جديد - أوز بارك كافيه Coffee Lounge';
       message += `*${orderTitle}*\n`;
@@ -387,20 +392,20 @@ document.addEventListener('DOMContentLoaded', () => {
       message += `\n*Total Amount:* ${total} SAR\n`;
       message += `------------------------------------`;
     }
-    
+
     const encodedText = encodeURIComponent(message);
     const whatsappUrl = `https://wa.me/${whatsappNum}?text=${encodedText}`;
-    
+
     // Reset Cart
     cart = [];
     window.updateCartUI();
     roomInput.value = '';
-    
+
     const drawer = document.querySelector('.cart-drawer');
     const backdrop = document.querySelector('.cart-backdrop');
     if (drawer) drawer.classList.remove('active');
     if (backdrop) backdrop.classList.remove('active');
-    
+
     window.open(whatsappUrl, '_blank');
   };
 
@@ -473,7 +478,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           const imgHeaderHtml = hasCustomImg ? `
             <div class="menu-card-img-wrapper">
-              <img src="${item.image_url}" alt="${item.name_en}" class="menu-card-img">
+              <img src="${item.image_url}" alt="${ozEscape(item.name_en)}" class="menu-card-img">
               <span class="menu-card-badge">
                 <span class="lang-ar">${item.category_name_ar || ''}</span>
                 <span class="lang-en">${item.category_name_en || ''}</span>
@@ -494,12 +499,12 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="menu-card-content">
               <div class="menu-card-title-row">
                 <h3>
-                  <span class="lang-ar">${item.name_ar}</span>
-                  <span class="lang-en">${item.name_en}</span>
+                  <span class="lang-ar">${ozEscape(item.name_ar)}</span>
+                  <span class="lang-en">${ozEscape(item.name_en)}</span>
                 </h3>
               </div>
-              <p class="menu-card-desc lang-ar">${item.description_ar || ''}</p>
-              <p class="menu-card-desc lang-en">${item.description_en || ''}</p>
+              <p class="menu-card-desc lang-ar">${ozEscape(item.description_ar || '')}</p>
+              <p class="menu-card-desc lang-en">${ozEscape(item.description_en || '')}</p>
               <div class="menu-card-meta">
                 <span class="menu-card-price">
                   <span class="lang-ar">${toArabicNum(item.price)} ر.س</span>
@@ -520,8 +525,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
                 <button class="btn btn-gold btn-add-to-cart" 
                         data-id="${item.slug || item.id}" 
-                        data-name-ar="${item.name_ar}" 
-                        data-name-en="${item.name_en}" 
+                        data-name-ar="${ozEscape(item.name_ar)}"
+                        data-name-en="${ozEscape(item.name_en)}"
                         data-price="${item.price}" 
                         data-calories="${item.calories || 0}"
                         onclick="handleAddToCart(this)">
@@ -560,7 +565,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           const itemImgHtml = hasCustomImg ? `
             <div class="menu-list-thumb-wrapper">
-              <img src="${item.image_url}" alt="${item.name_en}" class="menu-list-thumb">
+              <img src="${item.image_url}" alt="${ozEscape(item.name_en)}" class="menu-list-thumb">
             </div>
           ` : `
             <div class="menu-list-thumb-wrapper menu-list-thumb-placeholder">
@@ -584,8 +589,8 @@ document.addEventListener('DOMContentLoaded', () => {
               </div>
               <button class="btn btn-gold btn-add-to-cart" 
                       data-id="${item.slug || item.id}" 
-                      data-name-ar="${item.name_ar}" 
-                      data-name-en="${item.name_en}" 
+                      data-name-ar="${ozEscape(item.name_ar)}"
+                      data-name-en="${ozEscape(item.name_en)}"
                       data-price="${item.price}" 
                       data-calories="${item.calories || 0}"
                       onclick="handleAddToCart(this)">
@@ -601,8 +606,8 @@ document.addEventListener('DOMContentLoaded', () => {
               <div class="menu-list-top-row">
                 <div class="menu-list-info-stack">
                   <h3>
-                    <span class="lang-ar">${item.name_ar}</span>
-                    <span class="lang-en">${item.name_en}</span>
+                    <span class="lang-ar">${ozEscape(item.name_ar)}</span>
+                    <span class="lang-en">${ozEscape(item.name_en)}</span>
                   </h3>
                   <div class="menu-card-price">
                     <span class="lang-ar">${toArabicNum(item.price)} ر.س</span>
@@ -630,7 +635,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   ` : ''}
                 </div>
               </div>
-              
+
               ${orderRowHtml}
             </div>
           `;
@@ -746,7 +751,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           const thumbHtml = hasCustomImg ? `
             <div class="menu-list-thumb-wrapper">
-              <img src="${item.image_url}" alt="${item.name_en}" class="menu-list-thumb" onerror="this.parentElement.className='menu-list-thumb-wrapper menu-list-thumb-flat'; this.parentElement.innerHTML='<span class=\\'thumb-icon\\'>${catIcon}</span>';">
+              <img src="${item.image_url}" alt="${ozEscape(item.name_en)}" class="menu-list-thumb" onerror="this.parentElement.className='menu-list-thumb-wrapper menu-list-thumb-flat'; this.parentElement.innerHTML='<span class=\\'thumb-icon\\'>${catIcon}</span>';">
             </div>
           ` : `
             <div class="menu-list-thumb-wrapper menu-list-thumb-flat">
@@ -770,8 +775,8 @@ document.addEventListener('DOMContentLoaded', () => {
               </div>
               <button class="btn btn-gold btn-add-to-cart" 
                       data-id="${item.slug || item.id}" 
-                      data-name-ar="${item.name_ar}" 
-                      data-name-en="${item.name_en}" 
+                      data-name-ar="${ozEscape(item.name_ar)}"
+                      data-name-en="${ozEscape(item.name_en)}"
                       data-price="${item.price}" 
                       data-calories="${item.calories || 0}"
                       onclick="handleAddToCart(this)">
@@ -787,8 +792,8 @@ document.addEventListener('DOMContentLoaded', () => {
               <div class="menu-list-top-row">
                 <div class="menu-list-info-stack">
                   <h3>
-                    <span class="lang-ar">${item.name_ar}</span>
-                    <span class="lang-en">${item.name_en}</span>
+                    <span class="lang-ar">${ozEscape(item.name_ar)}</span>
+                    <span class="lang-en">${ozEscape(item.name_en)}</span>
                   </h3>
                   <div class="menu-card-price">
                     <span class="lang-ar">${toArabicNum(item.price)} ر.س</span>
@@ -816,7 +821,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   ` : ''}
                 </div>
               </div>
-              
+
               ${orderRowHtml}
             </div>
           `;
